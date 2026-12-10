@@ -214,5 +214,53 @@
         "timestamp": "2026-10-02 06:22:37",
         "args": [],
         "kwargs": {}
+    },
+    {
+        "event": "login",
+        "user": "admin_user",
+        "result": "success",
+        "timestamp": "2026-12-10 21:14:51",
+        "args": [],
+        "kwargs": {}
+    },
+    {
+        "event": "login",
+        "user": "sec_officer",
+        "result": "failure",
+        "timestamp": "2026-12-10 21:14:51",
+        "args": [],
+        "kwargs": {}
+    },
+    {
+        "event": "login",
+        "user": "unknown_user",
+        "result": "failure",
+        "timestamp": "2026-12-10 21:14:51",
+        "args": [],
+        "kwargs": {}
+    },
+    {
+        "event": "login",
+        "user": "admin_user",
+        "result": "success",
+        "timestamp": "2026-12-10 21:14:51",
+        "args": [],
+        "kwargs": {}
+    },
+    {
+        "event": "login",
+        "user": "sec_officer",
+        "result": "failure",
+        "timestamp": "2026-12-10 21:14:51",
+        "args": [],
+        "kwargs": {}
+    },
+    {
+        "event": "login",
+        "user": "unknown_user",
+        "result": "failure",
+        "timestamp": "2026-12-10 21:14:51",
+        "args": [],
+        "kwargs": {}
     }
 ]

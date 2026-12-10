@@ -30,7 +30,7 @@ criteria = {
 forbidden_passwords = {"simple123", "public", "basic123", "temp123", "default", "guest"}
 
 
-def analyze_password(pwd: str, is_duplicate: bool) -> str:
+def analyze_password(pwd: str, all_pwds: list) -> str:
     min_len = criteria["min_length"]
 
     if pwd in forbidden_passwords or len(pwd) < min_len:
@@ -44,12 +44,12 @@ def analyze_password(pwd: str, is_duplicate: bool) -> str:
     met_count = sum([has_digit, has_upper, has_lower, has_spec])
     all_criteria_met = met_count == 4
 
-    # Якщо всі умови виконані, довжина достатня і це ПЕРША поява пароля
-    if all_criteria_met and len(pwd) >= min_len + 4 and not is_duplicate:
+    # Унікальний = зустрічається у всьому списку рівно один раз
+    is_unique = all_pwds.count(pwd) == 1
+
+    if all_criteria_met and len(pwd) >= min_len + 4 and is_unique:
         return "Дуже сильний"
 
-    # Якщо він був "Дуже сильним", але це вже його дублікат (is_duplicate == True),
-    # він не пройде умову вище і отримає статус "Сильний"
     if all_criteria_met:
         return "Сильний"
 
@@ -57,7 +57,6 @@ def analyze_password(pwd: str, is_duplicate: bool) -> str:
         return "Середній"
 
     return "Слабкий"
-
 
 def run_task1():
     print(
@@ -71,7 +70,7 @@ def run_task1():
     very_strong_indices = [
         i
         for i, p in enumerate(pwd_list)
-        if analyze_password(p, is_duplicate=False) == "Дуже сильний"
+        if analyze_password(p, passwords) == "Дуже сильний"
     ]
 
     dup_indices = []
@@ -93,19 +92,10 @@ def run_task1():
     print("-" * 45)
 
     # Множина для відстеження паролів, які ми вже перевірили
-    seen_passwords = set()
 
     for pwd in pwd_list:
-        # Пароль вважається дублікатом, якщо він вже є у множині seen_passwords
-        is_duplicate = pwd in seen_passwords
-
-        # Додаємо пароль до множини перевірених
-        seen_passwords.add(pwd)
-
-        # Передаємо стан is_duplicate у функцію
-        status = analyze_password(pwd, is_duplicate)
+        status = analyze_password(pwd, pwd_list)
         print(f"{pwd:<22} | {status:<20}")
-
 
 if __name__ == "__main__":
     run_task1()

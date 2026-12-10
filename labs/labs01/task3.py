@@ -98,6 +98,8 @@ def log_event(func):
 
 def create_user(username: str, password: str) -> tuple:
     """Повертає кортеж (логін, хеш_пароля)."""
+    if not username or not username.strip():
+        raise ValueError("Логін не може бути порожнім")
     hash_val = generate_hash(password, SALT)
     return (username, hash_val)
 
