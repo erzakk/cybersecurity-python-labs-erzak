@@ -2,227 +2,213 @@ import csv
 import hashlib
 import json
 import os
-import sys
-from datetime import datetime, timezone
+from datetime import datetime
 from functools import wraps
+import sys
 
-# Додаємо шлях до батьківської директорії для імпорту спільного модуля
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../../")))
-
-# Імпортуємо персональні дані студента
 from shared.student import GROUP_NAME, STUDENT_NAME, VARIANT_NUMBER
 
-MIN_PASSWORD_LENGTH = 9
-# Створюємо "сіль" (додатковий рядок для ускладнення хешу),
-# доповнюючи номер варіанту нулями зліва до 5 символів ( "00006")
-SALT = str(VARIANT_NUMBER).zfill(5)
+print("Студент:", STUDENT_NAME)
+print("Група:", GROUP_NAME)
+print("Варіант:", VARIANT_NUMBER)
+print("-" * 40)
 
-# Шляхи до файлів бази даних та логів
+HASH_ALGORITHM = "blake2s"
+MIN_PASSWORD_LENGTH = 9
+
+PERSONAL_SALT = str(VARIANT_NUMBER).zfill(5)  # "00006"
+
+# шляхи до файлів бази даних та журналу подій.
 DATA_DIR = os.path.join(os.path.dirname(__file__), "data")
 USERS_CSV_PATH = os.path.join(DATA_DIR, "users.csv")
 LOG_JSON_PATH = os.path.join(DATA_DIR, "log.json")
 
+users_to_register = (
+    ("admin_user", "Admin#2026Secure"),
+    ("sec_officer", "Phish1ng@D3tect"),
+    ("dev_lead", "Ransomwar3@Protect"),
+    ("analyst_01", "S0cial@Engineer"),
+    ("auditor", "Audit@2026Pass"),
+    ("net_admin", "Cisco@Packet2026"),
+    ("db_admin", "DataBase#Pass1"),
+    ("crypto_user", "Crypto@D3tect"),
+    ("qwerty", ""),
+    ("", "abc456"),
+)
 
-# Власний клас помилки для валідації паролів
+
 class ValidationError(Exception):
-    pass
+    """власний виняток: виникає, якщо пароль не відповідає вимогам довжини."""
 
 
 def generate_hash(password: str, salt: str = "00000") -> str:
-    """Генерує хеш пароля з використанням солі та алгоритму BLAKE2s."""
-    # Перевірка на порожні значення
-    if password is None or salt is None or password == "" or salt == "":
-        raise ValueError("Пароль або сіль не можуть бути порожніми")
+    """згенерувати шістнадцятковий хеш від конкатенації пароля та солі."""
 
-    # Перевірка на мінімальну довжину пароля
+    if not password or not salt:
+        raise ValueError("Password and salt must not be empty")
+
     if len(password) < MIN_PASSWORD_LENGTH:
         raise ValidationError(
-            f"Пароль коротший за мінімальну довжину ({MIN_PASSWORD_LENGTH} символів)"
+            f"Password must be at least {MIN_PASSWORD_LENGTH} characters long"
         )
 
-    # Об'єднуємо пароль та сіль, після чого конвертуємо у байти
-    data_to_hash = (password + salt).encode("utf-8")
+    # конкатенація пароля та солі, потім хешування обраним алгоритмом.
+    combined = (password + salt).encode("utf-8")
+    hash_object = hashlib.new(HASH_ALGORITHM, combined)
+    return hash_object.hexdigest()
 
-    # Використання алгоритму blake2s (безпечний та швидкий криптографічний хеш)
-    return hashlib.blake2s(data_to_hash).hexdigest()
+
+def create_user(username: str, password: str):
+    # створення користувача: якщо логіна або пароля немає,
+    # повертає None без хешування.
+    # хешування виконується з персональною сіллю.
+    if not username or not username.strip():
+        return None, None
+    if not password or not password.strip():
+        return None, None
+    return username, generate_hash(password, PERSONAL_SALT)
+
+
+def create_users(users_list: tuple) -> None:
+    # захешувати список користувачів і записати їх у CSV-файл.
+    # папка data/ створюється автоматично, якщо її ще немає.
+    # exist_ok=True означає: якщо папка вже є, не викидати помилку.
+
+    os.makedirs(DATA_DIR, exist_ok=True)
+
+    with open(USERS_CSV_PATH, mode="w", newline="", encoding="utf-8") as csv_file:
+        writer = csv.writer(csv_file)
+        for username, password in users_list:
+            login, hash_value = create_user(username, password)
+            # записуємо у файл тільки якщо є логін
+            if login:
+                writer.writerow([login, hash_value])
+
+    print(f"Створено користувачів у файлі {USERS_CSV_PATH}")
+
+
+def read_users_db() -> list:
+    # прочитати CSV-файл користувачів у список пар.
+    users_db = []
+    with open(USERS_CSV_PATH, mode="r", newline="", encoding="utf-8") as csv_file:
+        reader = csv.reader(csv_file)
+        for row in reader:
+            users_db.append(row)
+    return users_db
+
+
+def print_users_db(users_db: list) -> None:
+    # вивести базу користувачів у вигляді таблиці.
+    print(f"{'Логін':<20}{'Хеш пароля':<45}")
+    print("-" * 65)
+    for login, hash_value in users_db:
+        print(f"{login:<20}{hash_value[:40]}...")
+    print()
 
 
 def log_event(func):
-    """Декоратор для логування подій (успішних та неуспішних спроб входу) у JSON-файл."""
+    """декоратор, що логує кожен виклик функції входу у JSON-файл."""
 
-    @wraps(func)  # Зберігає оригінальне ім'я та документацію функції
-    def wrapper(username, password, *args, **kwargs):
+    @wraps(func)
+    def wrapper(*args, **kwargs):
+        # username завжди передається першим позиційним аргументом
+        # у функції login(username, password).
+        username = args[0] if args else kwargs.get("username", "unknown")
         try:
-            # Викликаємо оригінальну функцію (в нашому випадку - login)
-            res = func(username, password, *args, **kwargs)
-            # Визначаємо статус залежно від результату функції
-            result_str = "success" if res else "failure"
-        except Exception:
-            # Якщо сталася помилка під час виконання, записуємо це як невдачу
-            result_str = "failure"
-            raise  # Виправлено помилку TRY201
+            result = func(*args, **kwargs)
+            status = "success" if result else "failure"
+        except (ValueError, ValidationError):
+            # навіть якщо login() завершився винятком, все одно
+            # фіксую невдалу спробу входу в журналі.
+            status = "failure"
+            raise
         finally:
-            # Формуємо запис для логу, який виконається у будь-якому випадку (успіх/помилка)
+            # формат запису журналу відповідає методичці:
+            # event, user, result, timestamp, args, kwargs.
             log_entry = {
                 "event": "login",
                 "user": username,
-                "result": locals().get("result_str", "failure"),
-                "timestamp": datetime.now(timezone.utc).strftime(
-                    "%Y-%m-%d %H:%M:%S"
-                ),  # Виправлено помилку DTZ005
-                "args": list(args),
-                "kwargs": kwargs,
+                "result": status if "status" in locals() else "failure",
+                "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                "args": [],
+                "kwargs": {},
             }
+            _append_log_entry(log_entry)
 
-            # Створюємо директорію, якщо її не існує
-            os.makedirs(DATA_DIR, exist_ok=True)
-            logs = []
-
-            # Зчитуємо попередні логи, якщо файл вже існує
-            if os.path.exists(LOG_JSON_PATH):
-                try:
-                    with open(LOG_JSON_PATH, "r", encoding="utf-8") as f:
-                        logs = json.load(f)
-                except (OSError, json.JSONDecodeError):
-                    logs = []
-
-            # Додаємо новий запис та перезаписуємо JSON-файл
-            logs.append(log_entry)
-            with open(LOG_JSON_PATH, "w", encoding="utf-8") as f:
-                json.dump(logs, f, ensure_ascii=False, indent=4)
-
-        return res
+        return result
 
     return wrapper
 
 
-def create_user(username: str, password: str) -> tuple:
-    """Повертає кортеж (логін, хеш_пароля)."""
-    if not username or not username.strip():
-        raise ValueError("Логін не може бути порожнім")
-    hash_val = generate_hash(password, SALT)
-    return (username, hash_val)
-
-
-def create_users(users_list: list):
-    """Створює базу користувачів, валідує їх та зберігає у CSV-файл."""
+def _append_log_entry(entry: dict) -> None:
+    """додати один запис у JSON-файл журналу подій."""
     os.makedirs(DATA_DIR, exist_ok=True)
-    valid_users = []
 
-    # Проходимося по списку користувачів
-    for un, pw in users_list:
-        try:
-            # Спробуємо згенерувати хеш
-            user_tuple = create_user(un, pw)
-            valid_users.append(user_tuple)
-        except (ValueError, ValidationError) as e:
-            # Якщо пароль заслабкий або порожній — виводимо помилку і пропускаємо юзера
-            print(f"Помилка реєстрації користувача {un}: {e}")
+    try:
+        with open(LOG_JSON_PATH, mode="r", encoding="utf-8") as log_file:
+            events = json.load(log_file)
+    except (FileNotFoundError, json.JSONDecodeError):
+        events = []
 
-    # Записуємо всіх успішно згенерованих користувачів у CSV
-    with open(USERS_CSV_PATH, "w", newline="", encoding="utf-8") as f:
-        writer = csv.writer(f)
-        writer.writerow(["username", "hash_value"])  # Заголовки колонок
-        writer.writerows(valid_users)  # Дані
+    events.append(entry)
+
+    with open(LOG_JSON_PATH, mode="w", encoding="utf-8") as log_file:
+        json.dump(events, log_file, ensure_ascii=False, indent=2)
 
 
-def read_users_db() -> list:
-    """Зчитує базу користувачів із CSV-файлу."""
-    if not os.path.exists(USERS_CSV_PATH):
-        raise FileNotFoundError(f"Файл {USERS_CSV_PATH} не знайдено.")
-
-    users_db = []
-    with open(USERS_CSV_PATH, "r", encoding="utf-8") as f:
-        reader = csv.reader(f)
-        next(reader, None)  # Пропускаємо рядок із заголовками
-        for row in reader:
-            if row:  # Додаємо рядок, якщо він не порожній
-                users_db.append(row)
-    return users_db
-
-
-@log_event  # Застосовуємо декоратор для логування всіх викликів цієї функції
+@log_event
 def login(username: str, password: str) -> bool:
-    """Функція автентифікації користувача."""
+    # перевірка автентифікації користувача за логіном і паролем.
+
     if not username or not password:
-        raise ValueError("Логін та пароль не можуть бути порожніми")
+        raise ValueError("Username and password must not be empty")
 
-    # Завантажуємо базу
     users_db = read_users_db()
+    password_hash = generate_hash(password, PERSONAL_SALT)
 
+    for login_name, stored_hash in users_db:
+        if login_name == username and stored_hash == password_hash:
+            return True
+
+    return False
+
+
+def main() -> None:
+    # головна функція.
     try:
-        # Хешуємо введений пароль для порівняння
-        input_hash = generate_hash(password, SALT)
-    except ValidationError:
-        # Якщо введений пароль закороткий, він точно не співпаде з базою
-        return False
-
-    # Шукаємо збіг логіна та хеша у базі даних
-    for db_user, db_hash in users_db:
-        if db_user == username and db_hash == input_hash:
-            return True  # Вхід успішний
-
-    return False  # Користувача не знайдено або пароль невірний
-
-
-def run_task3():
-    """Головна функція для демонстрації роботи коду."""
-    print(
-        f"=== Завдання 3 | Студент: {STUDENT_NAME} ({GROUP_NAME}), Варіант {VARIANT_NUMBER} ==="
-    )
-
-    # Список користувачів для перевірки (включає помилкові дані для тесту валідації)
-    users_to_register = (
-        ("admin_user", "Admin#2026Secure"),
-        ("sec_officer", "Phish1ng@D3tect"),
-        ("dev_lead", "Ransomwar3@Protect"),
-        ("analyst_01", "S0cial@Engineer"),
-        ("guest_account", "12345"),  # Помилка: закороткий пароль
-        ("auditor", "Audit@2026Pass"),
-        ("net_admin", "Cisco@Packet2026"),
-        ("db_admin", "DataBase#Pass1"),
-        ("crypto_user", "Crypto@D3tect"),
-        ("test_user", "TestingPass123"),
-        ("user_lol", ""),  # Помилка: порожній пароль
-        ("", "jfjf90e"),  # Помилка: закороткий пароль
-    )
-
-    try:
-        # 1. Реєстрація (відсіювання невалідних паролів та збереження)
-        print("\n1. Реєстрація користувачів та збереження в CSV...")
+        # 1. реєстрація користувачів та запис у CSV.
         create_users(users_to_register)
 
-        # 2. Вивід збереженої бази даних на екран
-        print("\n2. Зчитування бази даних з CSV:")
-        db = read_users_db()
-        print(f"{'Username':<15} | {'BLAKE2S Hash (перші 30 симв.)':<35}")
-        print("-" * 55)
-        for u, h in db:
-            print(f"{u:<15} | {h[:30]}...")
+        # 2. зчитування бази даних та виведення у вигляді таблиці.
+        users_db = read_users_db()
+        print_users_db(users_db)
 
-        # 3. Симуляція спроб входу (усі ці спроби будуть записані в log.json)
-        print("\n3. Тестування входу (автентифікація):")
-        test_logins = [
-            ("admin_user", "Admin#2026Secure"),  # Успішно
-            ("sec_officer", "WrongPassword"),  # Відмова (невірний пароль)
-            ("unknown_user", "SomePass12345"),  # Відмова (немає користувача)
-        ]
+        # 3. демонстрація автентифікації.
+        correct_username, correct_password = users_to_register[0]
+        print(f"Спроба входу '{correct_username}' з правильним паролем:")
+        print(login(correct_username, correct_password))
 
-        for u, p in test_logins:
-            status = login(u, p)
-            res_str = "УСПІШНО" if status else "ВІДМОВА"
-            print(f"Спроба входу user=[{u}] -> {res_str}")
+        print(f"Спроба входу '{correct_username}' з неправильним паролем:")
+        print(login(correct_username, "wrongPassword123"))
 
-    except (
-        OSError,
-        FileNotFoundError,
-        PermissionError,
-        ValidationError,
-        ValueError,
-    ) as err:
-        # Глобальне перехоплення критичних помилок
-        print(f"\n[ПОМИЛКА ОБРОБКИ]: {err}")
+        print("Спроба входу '' з неправильним паролем:")
+        print(login("", "wrongPassword123"))
 
+    except FileNotFoundError:
+        print("Помилка: файл не знайдено.")
+    except PermissionError:
+        print("Помилка: недостатньо прав доступу до файлу.")
+    except IOError:
+        print("Помилка вводу/виводу під час роботи з файлом.")
+    except ValidationError as error:
+        print(f"Помилка валідації пароля: {error}")
+    except ValueError as error:
+        print(f"Некоректні вхідні дані: {error}")
+
+
+# для сумісності з main.py
+run_task3 = main
 
 if __name__ == "__main__":
-    run_task3()
+    main()

@@ -18,6 +18,8 @@ passwords = [
     "Pr0t3ct@Data",
     "default",
     "Fuur1256",
+    "Ti1909",
+    "abcdefghij",
 ]
 
 criteria = {
@@ -27,7 +29,14 @@ criteria = {
     "require_special": True,
 }
 
-forbidden_passwords = {"simple123", "public", "basic123", "temp123", "default", "guest"}
+forbidden_passwords = {
+    "simple123",
+    "public",
+    "basic123",
+    "temp123",
+    "default",
+    "guest",
+}
 
 
 def analyze_password(pwd: str, all_pwds: list) -> str:
@@ -58,15 +67,17 @@ def analyze_password(pwd: str, all_pwds: list) -> str:
 
     return "Слабкий"
 
+
 def run_task1():
     print(
-        f"=== Завдання 1 | Студент: {STUDENT_NAME} ({GROUP_NAME}), Варіант {VARIANT_NUMBER} ==="
+        f"=== Завдання 1 | Студент: {STUDENT_NAME} ({GROUP_NAME}), "
+        f"Варіант {VARIANT_NUMBER} ==="
     )
 
     pwd_list = passwords.copy()
 
-    # Знаходимо індекси всіх паролів, які потенційно є "Дуже сильними",
-    # щоб гарантовано вибрати хоча б один для демонстрації дублювання
+    # Індекси паролів, які є "Дуже сильними", щоб гарантовано
+    # продублювати хоча б один з них
     very_strong_indices = [
         i
         for i, p in enumerate(pwd_list)
@@ -75,7 +86,7 @@ def run_task1():
 
     dup_indices = []
 
-    # 1. Беремо випадковий "Дуже сильний" пароль (якщо такі є)
+    # 1. Один випадковий "Дуже сильний" пароль (якщо такі є)
     if very_strong_indices:
         dup_indices.append(random.choice(very_strong_indices))
 
@@ -83,7 +94,7 @@ def run_task1():
     remaining_indices = list(set(range(len(pwd_list))) - set(dup_indices))
     dup_indices.extend(random.sample(remaining_indices, 3 - len(dup_indices)))
 
-    # Додаємо вибрані дублікати в кінець списку
+    # Додаємо дублікати в кінець списку
     for idx in dup_indices:
         pwd_list.append(pwd_list[idx])
 
@@ -91,11 +102,10 @@ def run_task1():
     print(f"{'Пароль':<22} | {'Статус':<20}")
     print("-" * 45)
 
-    # Множина для відстеження паролів, які ми вже перевірили
-
     for pwd in pwd_list:
         status = analyze_password(pwd, pwd_list)
         print(f"{pwd:<22} | {status:<20}")
+
 
 if __name__ == "__main__":
     run_task1()
